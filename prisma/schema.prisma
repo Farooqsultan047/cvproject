@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FARMER
+  BUYER
+  ADMIN
+}
+
+enum ListingStatus {
+  AVAILABLE
+  SOLD
+  ARCHIVED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model User {
+  id            String           @id @default(uuid())
+  name          String
+  email         String           @unique
+  passwordHash  String
+  phone         String?
+  location      String?
+  role          UserRole
+  listings      Listing[]        @relation("UserListings")
+  offers        Offer[]          @relation("UserOffers")
+  auditLogs     AuditLog[]
+  aiInteractions AiInteraction[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+model CropCatalog {
+  id          String    @id @default(uuid())
+  name        String
+  category    String
+  description String?
+  listings    Listing[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([name, category])
+  @@index([category])
+}
+
+model Listing {
+  id           String        @id @default(uuid())
+  farmerId     String
+  cropCatalogId String
+  quantity     Int
+  unit         String
+  price        Decimal       @db.Decimal(10, 2)
+  location     String
+  status       ListingStatus @default(AVAILABLE)
+  clicks       Int           @default(0)
+  farmer       User          @relation("UserListings", fields: [farmerId], references: [id], onDelete: Cascade)
+  crop         CropCatalog   @relation(fields: [cropCatalogId], references: [id], onDelete: Restrict)
+  offers       Offer[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([farmerId, createdAt])
+  @@index([status, location, createdAt])
+}
+
+model Offer {
+  id          String      @id @default(uuid())
+  listingId   String
+  buyerId     String
+  offeredPrice Decimal    @db.Decimal(10, 2)
+  status      OfferStatus @default(PENDING)
+  message     String?
+  listing     Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer       User        @relation("UserOffers", fields: [buyerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([listingId, status, createdAt])
+  @@index([buyerId, createdAt])
+}
+
+model AiInteraction {
+  id         String   @id @default(uuid())
+  userId     String
+  prompt     String
+  response   String
+  feature    String
+  tokensUsed Int?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, feature, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String
+  action     String
+  entityType String
+  entityId   String
+  meta       Json?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([userId, createdAt])
+}
